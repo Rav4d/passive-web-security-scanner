@@ -17,3 +17,34 @@ It looks for six security headers:
 - X-Frame-Options
 - Referrer-Policy
 - Permissions-Policy
+## Tech stack
+
+- **Backend:** Python, FastAPI, httpx
+- **Frontend:** React (Vite)
+
+## How to run it
+
+You need Python 3 and Node.js installed.
+
+**Backend**
+
+```
+cd backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
+
+On Mac or Linux, activate with `source venv/bin/activate` instead.
+
+**Frontend** (in a second terminal)
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open the address that `npm run dev` prints (usually http://localhost:5173)
+and enter a website to scan.
