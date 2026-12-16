@@ -210,4 +210,91 @@ def check_ssl_certificate(target_url) -> dict:
         return {
             "check": "SSL/TLS Certificate",
             "status": "fail",
-            "detail": "Could not determine a valid hostname for SSL
+            "detail": "Could not determine a valid hostname for SSL/TLS inspection.",
+            "fix": "Provide a valid domain name or HTTPS URL.",
+        }
+
+    context = ssl.create_default_context()
+
+    try:
+        with socket.create_connection((hostname, 443), timeout=5) as sock:
+            with context.wrap_socket(sock, server_hostname=hostname) as ssock:
+                cert = ssock.getpeercert()
+    except ssl.SSLCertVerificationError as exc:
+        return {
+            "check": "SSL/TLS Certificate",
+            "status": "fail",
+            "detail": f"SSL/TLS certificate verification failed for {hostname}: {exc.reason or exc}.",
+            "fix": "Install a valid TLS/SSL certificate signed by a trusted Certificate Authority matching the domain name.",
+        }
+    except (socket.timeout, socket.gaierror, OSError) as exc:
+        return {
+            "check": "SSL/TLS Certificate",
+            "status": "fail",
+            "detail": f"Could not complete TLS handshake on port 443 for {hostname}: {exc}.",
+            "fix": "Ensure port 443 is reachable over HTTPS and a valid TLS/SSL certificate is configured.",
+        }
+
+    not_after = cert.get("notAfter") if cert else None
+    if not not_after:
+        return {
+            "check": "SSL/TLS Certificate",
+            "status": "fail",
+            "detail": f"Certificate for {hostname} did not report an expiration date.",
+            "fix": "Configure a standard X.509 TLS certificate with a valid expiration date.",
+        }
+
+    expires_at = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
+    days_left = (expires_at - datetime.now(timezone.utc)).days
+
+    if days_left < 0:
+        return {
+            "check": "SSL/TLS Certificate",
+            "status": "fail",
+            "detail": f"SSL/TLS certificate for {hostname} expired {abs(days_left)} day(s) ago ({not_after}).",
+            "fix": "Renew and deploy the expired TLS/SSL certificate immediately.",
+        }
+
+    if days_left <= 14:
+        return {
+            "check": "SSL/TLS Certificate",
+            "status": "fail",
+            "detail": f"SSL/TLS certificate for {hostname} expires soon in {days_left} day(s) ({not_after}).",
+            "fix": "Renew the TLS/SSL certificate promptly before it expires.",
+        }
+
+    return {
+        "check": "SSL/TLS Certificate",
+        "status": "pass",
+        "detail": f"Valid SSL/TLS certificate for {hostname}, expires in {days_left} day(s) ({not_after}).",
+    }
+
+
+def scores(findings: list[dict]) -> dict:
+    """Compute a weighted percentage score and letter grade from scan findings."""
+    earned_weight = 0
+    total_weight = 0
+
+    for finding in findings:
+        weight = CHECK_WEIGHTS.get(finding["check"], finding.get("weight", 1))
+        total_weight += weight
+        if finding["status"] == "pass":
+            earned_weight += weight
+
+    if total_weight == 0:
+        return {"score": 0, "grade": "F"}
+
+    percentage = (earned_weight / total_weight) * 100
+
+    if percentage >= 90:
+        grade = "A"
+    elif percentage >= 70:
+        grade = "B"
+    elif percentage >= 55:
+        grade = "C"
+    elif percentage >= 40:
+        grade = "D"
+    else:
+        grade = "F"
+
+    return {"score": round(percentage), "grade": grade}
