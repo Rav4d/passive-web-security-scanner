@@ -9,20 +9,16 @@ or probe the site.
 
 ## What it checks
 
-It runs 11 passive checks across headers, transport security, cookies, exposed files, and TLS certificates:
+The scanner runs 11 passive checks:
 
-- Strict-Transport-Security (HSTS)
-- Content-Security-Policy
-- X-Content-Type-Options
-- X-Frame-Options
-- Referrer-Policy
-- Permissions-Policy
-- Information Leaks (exposed `Server` / `X-Powered-By` headers)
-- HTTPS
-- Cookie Flags
-- Exposed Files (`/.git/config`, `/.env`, `/robots.txt`)
-- SSL/TLS Certificate (validity and days until expiry)
-
+- **Security headers:** Strict-Transport-Security (HSTS), Content-Security-Policy,
+  X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy
+- **Information leaks:** server and framework details exposed in headers
+- **HTTPS:** whether the site ends up on an encrypted connection
+- **Cookie flags:** Secure, HttpOnly and SameSite settings
+- **Exposed files:** whether sensitive paths such as `/.git/config` and `/.env`
+  are publicly reachable
+- **SSL/TLS certificate:** whether it is valid and how long until it expires
 ## Screenshots
 
 ![Scanner report overview](screenshots/report.png)
