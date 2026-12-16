@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from pydantic import BaseModel
 
@@ -13,13 +14,17 @@ from checks import (
 )
 
 app = FastAPI(title="Passive Web Security Scanner")
-from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173",
-    "http://localhost:5174", "http://127.0.0.1:5174",
-    "http://localhost:5175", "http://127.0.0.1:5175"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "http://localhost:5175",
+        "http://127.0.0.1:5175",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,13 +38,39 @@ class ScanRequest(BaseModel):
 
 
 def normalize_url(raw_url: str) -> str:
-    """Ensure the target URL includes a scheme so httpx can request it."""
+    """Ensure the target URL has a valid scheme and hostname before scanning."""
     cleaned = raw_url.strip()
     if not cleaned:
-        raise HTTPException(status_code=400, detail="URL cannot be empty.")
-    if not cleaned.startswith(("http://", "https://")):
-        return f"https://{cleaned}"
-    return cleaned
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a website address to scan.",
+        )
+
+    if any(char.isspace() for char in cleaned):
+        raise HTTPException(
+            status_code=400,
+            detail="Website address cannot contain spaces.",
+        )
+
+    if "://" in cleaned:
+        scheme, rest = cleaned.split("://", 1)
+        if scheme.lower() not in ("http", "https"):
+            raise HTTPException(
+                status_code=400,
+                detail="Only http:// and https:// website addresses are supported.",
+            )
+        cleaned = f"{scheme.lower()}://{rest}"
+    else:
+        cleaned = f"https://{cleaned}"
+
+    parsed = httpx.URL(cleaned)
+    if not parsed.host or "." not in parsed.host:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid domain name or URL (for example, example.com).",
+        )
+
+    return str(parsed)
 
 
 async def collect_findings(client: httpx.AsyncClient, response: httpx.Response) -> list[dict]:
@@ -69,10 +100,20 @@ async def scan(request: ScanRequest) -> dict:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
             response = await client.get(target_url)
             findings = await collect_findings(client, response)
+    except httpx.TimeoutException as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="The website took too long to respond (timed out). Please check the address and try again.",
+        ) from exc
+    except httpx.InvalidURL as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="That website address is not valid. Please check the formatting and try again.",
+        ) from exc
     except httpx.RequestError as exc:
         raise HTTPException(
             status_code=400,
-            detail=f"Could not reach that website: {exc}",
+            detail="Could not reach that website. Check that the domain exists, is online, and allows normal web requests.",
         ) from exc
 
     result = scores(findings)
