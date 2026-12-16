@@ -208,4 +208,6 @@ def check_ssl_certificate(target_url) -> dict:
     hostname = _extract_hostname(target_url)
     if not hostname:
         return {
-            "check": "SSL/TLS Certificate
+            "check": "SSL/TLS Certificate",
+            "status": "fail",
+            "detail": "Could not determine a valid hostname for SSL
