@@ -1,5 +1,8 @@
-from fastapi import FastAPI, HTTPException
+import asyncio
+
 import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from checks import (
@@ -11,15 +14,17 @@ from checks import (
     check_ssl_certificate,
     scores,
 )
+from safety import is_safe_url
 
 app = FastAPI(title="Passive Web Security Scanner")
-from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173",
-    "http://localhost:5174", "http://127.0.0.1:5174",
-    "http://localhost:5175", "http://127.0.0.1:5175"],
+    allow_origins=[
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:5174", "http://127.0.0.1:5174",
+        "http://localhost:5175", "http://127.0.0.1:5175",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -30,6 +35,18 @@ class ScanRequest(BaseModel):
     """Request payload for scanning a target website."""
 
     url: str
+
+
+class UnsafeTargetError(Exception):
+    """Raised when a request would go to an address we refuse to scan."""
+
+
+async def block_unsafe_requests(request: httpx.Request) -> None:
+    """Runs before every outgoing request, including redirects."""
+    # is_safe_url does a blocking DNS lookup, so run it in a worker thread.
+    safe = await asyncio.to_thread(is_safe_url, str(request.url))
+    if not safe:
+        raise UnsafeTargetError(str(request.url))
 
 
 def normalize_url(raw_url: str) -> str:
@@ -66,9 +83,19 @@ async def scan(request: ScanRequest) -> dict:
     target_url = normalize_url(request.url)
 
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=10,
+            follow_redirects=True,
+            max_redirects=5,
+            event_hooks={"request": [block_unsafe_requests]},
+        ) as client:
             response = await client.get(target_url)
             findings = await collect_findings(client, response)
+    except UnsafeTargetError:
+        raise HTTPException(
+            status_code=400,
+            detail="That address can't be scanned.",
+        )
     except httpx.RequestError as exc:
         raise HTTPException(
             status_code=400,
