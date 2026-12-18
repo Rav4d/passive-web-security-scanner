@@ -1,9 +1,12 @@
 import asyncio
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from checks import (
     check_cookies,
@@ -17,6 +20,10 @@ from checks import (
 from safety import is_safe_url
 
 app = FastAPI(title="Passive Web Security Scanner")
+
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
@@ -78,9 +85,10 @@ def home() -> dict:
 
 
 @app.post("/scan")
-async def scan(request: ScanRequest) -> dict:
+@limiter.limit("10/minute")
+async def scan(request: Request, payload: ScanRequest) -> dict:
     """Passively scan a target URL and return a score, grade, and findings."""
-    target_url = normalize_url(request.url)
+    target_url = normalize_url(payload.url)
 
     try:
         async with httpx.AsyncClient(
