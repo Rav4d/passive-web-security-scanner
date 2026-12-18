@@ -54,3 +54,16 @@ npm run dev
 
 Open the address that `npm run dev` prints (usually http://localhost:5173)
 and enter a website to scan.
+
+## Safety
+
+This scanner is passive. It makes normal requests and reads the responses.
+
+- **No internal targets.** Before every request, including each redirect, it checks where the address points and refuses private, local and reserved addresses (such as `127.0.0.1` and `192.168.x.x`). This protects against server-side request forgery (SSRF).
+- **Limited redirects.** It follows at most 5 redirects.
+- **Rate limited.** Each visitor can run 10 scans per minute.
+- **Time limited.** Each request times out after 10 seconds.
+
+**Known limitation:** the address check and the connection are two separate DNS lookups, so a site that changes its DNS answer between the two (DNS rebinding) could slip through. Fixing it would mean connecting directly to the checked IP address.
+
+Only scan sites you own or have permission to test.
