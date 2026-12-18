@@ -67,3 +67,11 @@ This scanner is passive. It makes normal requests and reads the responses.
 **Known limitation:** the address check and the connection are two separate DNS lookups, so a site that changes its DNS answer between the two (DNS rebinding) could slip through. Fixing it would mean connecting directly to the checked IP address.
 
 Only scan sites you own or have permission to test.
+
+## Running the tests
+
+With the backend virtual environment active:
+
+    cd backend
+    pip install pytest
+    pytest
